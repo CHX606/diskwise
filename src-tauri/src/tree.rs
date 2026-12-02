@@ -106,7 +106,7 @@ pub struct Entry {
     pub children: Vec<Entry>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Tree {
     pub root_path: PathBuf,
     pub nodes: Vec<Node>,
@@ -221,6 +221,20 @@ impl Tree {
         p
     }
 
+    /// Account for an item that was moved to the Trash: its bytes leave every
+    /// ancestor and it disappears from views.
+    pub fn mark_removed(&mut self, id: NodeId) {
+        let Some(n) = self.get(id) else { return };
+        let (size, items) = (n.size, n.items);
+        for a in self.ancestry(id) {
+            let node = &mut self.nodes[a as usize];
+            node.size = node.size.saturating_sub(size);
+            node.items = node.items.saturating_sub(items);
+        }
+        let n = &mut self.nodes[id as usize];
+        n.child_count = 0;
+    }
+
     /// Find the node for an absolute path inside the scanned root.
     pub fn find(&self, path: &Path) -> Option<NodeId> {
         let rel = path.strip_prefix(&self.root_path).ok()?;
@@ -311,6 +325,12 @@ mod tests {
         assert!(t.find(Path::new("/data/nope")).is_none());
         assert!(t.find(Path::new("/elsewhere")).is_none());
         let big = t.find(Path::new("/data/big")).unwrap();
+        let mut t2 = t.clone();
+        t2.mark_removed(big);
+        assert_eq!(t2.root().size, 310);
+        assert_eq!(t2.root().items, 2);
+        assert_eq!(t2.nodes[big as usize].size, 0);
+        assert_eq!(t2.children(big).count(), 0);
         assert_eq!(t.nodes[big as usize].dominant, Kind::Video);
         assert_eq!(t.root().dominant, Kind::Video);
     }

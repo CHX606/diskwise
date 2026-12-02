@@ -1,0 +1,231 @@
+# diskwise cleanup rules
+#
+# Every rule is data: add one here, run `cargo test`, open a pull request.
+# See CONTRIBUTING.md → "Adding a cleanup rule".
+#
+# Fields
+#   id           unique, "<category>.<name>"
+#   name         shown in the app
+#   category     System | Browsers | Developer | Files
+#   description  one sentence: what it is and how it comes back
+#   risk         "safe"   → pre-selected (caches the app re-creates)
+#                "review" → never pre-selected (the user's own files)
+#   os           optional list: "macos", "linux", "windows" (default: all)
+#   info_only    true → shown with its size but diskwise never removes it
+#   mode         "contents"     each item inside the folder(s)
+#                "self"         the folder/file itself
+#                "older-than"   items inside the folder not modified for `days`
+#                "stale-dirs"   folders named `name_match` in the last scan whose
+#                               project was not modified for `days`
+#                "large-unused" files ≥ `min_size_mb` not used for `days` (last scan)
+#   paths        path templates. Tokens: ~ {cache} {local_data} {data} {config}
+#                {downloads}. A path segment that is exactly * matches any name.
+#
+# Paths are only suggestions: every item is checked again by safety.rs,
+# which refuses system folders, credentials and non-cache app data.
+
+# ── System ──────────────────────────────────────────────────────────────────
+
+[[rule]]
+id = "system.trash"
+name = "Trash"
+category = "System"
+description = "Files you already deleted. Empty the Trash yourself to free this space — diskwise never deletes permanently."
+risk = "safe"
+os = ["macos", "linux"]
+info_only = true
+mode = "self"
+paths = ["~/.Trash", "{data}/Trash/files"]
+
+[[rule]]
+id = "system.user-caches"
+name = "App caches"
+category = "System"
+description = "Data apps keep to load faster. They re-create it when needed."
+risk = "safe"
+os = ["macos", "linux"]
+mode = "contents"
+paths = ["{cache}"]
+
+[[rule]]
+id = "system.user-logs"
+name = "App logs"
+category = "System"
+description = "Diagnostic logs written by apps. Safe to remove."
+risk = "safe"
+os = ["macos"]
+mode = "contents"
+paths = ["~/Library/Logs"]
+
+[[rule]]
+id = "system.user-temp"
+name = "Temporary files"
+category = "System"
+description = "Your temporary folder. Files that are still in use are skipped."
+risk = "safe"
+os = ["windows"]
+mode = "contents"
+paths = ["{local_data}/Temp"]
+
+# ── Browsers ────────────────────────────────────────────────────────────────
+
+[[rule]]
+id = "browsers.chrome"
+name = "Google Chrome cache"
+category = "Browsers"
+description = "Cached pages and scripts. You stay signed in; pages load a little slower once."
+risk = "safe"
+mode = "contents"
+paths = [
+  "~/Library/Application Support/Google/Chrome/*/Code Cache",
+  "~/Library/Application Support/Google/Chrome/*/GPUCache",
+  "{config}/google-chrome/*/Code Cache",
+  "{config}/google-chrome/*/GPUCache",
+  "{local_data}/Google/Chrome/User Data/*/Cache",
+  "{local_data}/Google/Chrome/User Data/*/Code Cache",
+  "{local_data}/Google/Chrome/User Data/*/GPUCache",
+]
+
+[[rule]]
+id = "browsers.edge"
+name = "Microsoft Edge cache"
+category = "Browsers"
+description = "Cached pages and scripts. You stay signed in; pages load a little slower once."
+risk = "safe"
+mode = "contents"
+paths = [
+  "~/Library/Application Support/Microsoft Edge/*/Code Cache",
+  "~/Library/Application Support/Microsoft Edge/*/GPUCache",
+  "{config}/microsoft-edge/*/Code Cache",
+  "{config}/microsoft-edge/*/GPUCache",
+  "{local_data}/Microsoft/Edge/User Data/*/Cache",
+  "{local_data}/Microsoft/Edge/User Data/*/Code Cache",
+  "{local_data}/Microsoft/Edge/User Data/*/GPUCache",
+]
+
+[[rule]]
+id = "browsers.firefox"
+name = "Firefox cache"
+category = "Browsers"
+description = "Cached pages and images. Bookmarks, history and logins are untouched."
+risk = "safe"
+mode = "contents"
+paths = [
+  "{cache}/Firefox/Profiles/*/cache2",
+  "{cache}/mozilla/firefox/*/cache2",
+  "{local_data}/Mozilla/Firefox/Profiles/*/cache2",
+]
+
+[[rule]]
+id = "browsers.safari"
+name = "Safari cache"
+category = "Browsers"
+description = "Cached pages and images. Bookmarks, history and logins are untouched."
+risk = "safe"
+os = ["macos"]
+mode = "contents"
+paths = ["~/Library/Caches/com.apple.Safari"]
+
+# ── Developer ───────────────────────────────────────────────────────────────
+
+[[rule]]
+id = "dev.xcode-derived-data"
+name = "Xcode DerivedData"
+category = "Developer"
+description = "Build products and indexes. Xcode rebuilds them on the next build."
+risk = "safe"
+os = ["macos"]
+mode = "contents"
+paths = ["~/Library/Developer/Xcode/DerivedData"]
+
+[[rule]]
+id = "dev.npm-cache"
+name = "npm cache"
+category = "Developer"
+description = "Downloaded packages. npm fetches them again when needed."
+risk = "safe"
+mode = "self"
+paths = ["~/.npm/_cacache", "{local_data}/npm-cache/_cacache"]
+
+[[rule]]
+id = "dev.pip-cache"
+name = "pip cache"
+category = "Developer"
+description = "Downloaded Python packages. pip fetches them again when needed."
+risk = "safe"
+mode = "contents"
+paths = ["~/Library/Caches/pip", "{cache}/pip", "{local_data}/pip/Cache"]
+
+[[rule]]
+id = "dev.cargo-cache"
+name = "Cargo registry cache"
+category = "Developer"
+description = "Downloaded and unpacked crates. Cargo fetches them again when needed."
+risk = "safe"
+mode = "contents"
+paths = ["~/.cargo/registry/cache", "~/.cargo/registry/src"]
+
+[[rule]]
+id = "dev.homebrew-cache"
+name = "Homebrew downloads"
+category = "Developer"
+description = "Downloaded bottles and source archives. brew downloads them again if needed."
+risk = "safe"
+os = ["macos", "linux"]
+mode = "contents"
+paths = ["~/Library/Caches/Homebrew", "{cache}/Homebrew"]
+
+[[rule]]
+id = "dev.gradle-cache"
+name = "Gradle caches"
+category = "Developer"
+description = "Downloaded dependencies and build caches. Gradle re-creates them."
+risk = "safe"
+mode = "contents"
+paths = ["~/.gradle/caches"]
+
+[[rule]]
+id = "dev.stale-node-modules"
+name = "Stale node_modules"
+category = "Developer"
+description = "Dependencies of projects you haven't changed in 30 days. Run npm install to bring them back."
+risk = "safe"
+mode = "stale-dirs"
+name_match = "node_modules"
+days = 30
+
+[[rule]]
+id = "dev.docker-disk"
+name = "Docker disk image"
+category = "Developer"
+description = "Images, containers and volumes. Run `docker system prune` to reclaim space safely; diskwise never touches it."
+risk = "review"
+info_only = true
+mode = "self"
+paths = [
+  "~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw",
+  "{local_data}/Docker/wsl/disk/docker_data.vhdx",
+  "{local_data}/Docker/wsl/data/ext4.vhdx",
+]
+
+# ── Your files (never pre-selected) ─────────────────────────────────────────
+
+[[rule]]
+id = "files.large-unused"
+name = "Large files not used in 90 days"
+category = "Files"
+description = "Files over 500 MB that haven't been opened or changed in 90 days. Review each one."
+risk = "review"
+mode = "large-unused"
+min_size_mb = 500
+days = 90
+
+[[rule]]
+id = "files.old-downloads"
+name = "Old downloads"
+category = "Files"
+description = "Items in Downloads not changed in 90 days. Review before removing."
+risk = "review"
+mode = "older-than"
+days = 90
+paths = ["{downloads}"]

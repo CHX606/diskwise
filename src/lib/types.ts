@@ -78,6 +78,8 @@ export interface CleanGroup {
   risk: Risk;
   /** Shown but never removable by diskwise (e.g. the OS Trash itself). */
   infoOnly: boolean;
+  /** Needs a scan of the home folder first. */
+  needsScan: boolean;
   size: number;
   items: CleanItem[];
 }
@@ -134,4 +136,10 @@ export interface Rect {
   y: number;
   w: number;
   h: number;
+}
+
+export interface TrashRequest {
+  items: { path: string; size: number }[];
+  /** Where the request came from, recorded in the journal. */
+  source: "explorer" | "clean" | "duplicates";
 }

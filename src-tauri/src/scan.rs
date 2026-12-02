@@ -249,13 +249,13 @@ fn secs(t: Option<std::time::SystemTime>) -> i64 {
 }
 
 #[cfg(unix)]
-fn disk_size(m: &Metadata) -> u64 {
+pub(crate) fn disk_size(m: &Metadata) -> u64 {
     use std::os::unix::fs::MetadataExt;
     m.blocks() * 512
 }
 
 #[cfg(not(unix))]
-fn disk_size(m: &Metadata) -> u64 {
+pub(crate) fn disk_size(m: &Metadata) -> u64 {
     m.len()
 }
 

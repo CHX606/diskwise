@@ -1,29 +1,47 @@
 //! Thin Tauri command layer. All logic lives in the other modules.
 
+use crate::cleaner::{self, Analysis, Report, SystemTrash};
+use crate::journal::{Entry, Journal};
+use crate::rules::{self, Env, Rule};
+use crate::safety::Guard;
 use crate::scan::{self, Progress, ScanErrorEntry};
 use crate::tree::{Kind, NodeId, Tree};
 use crate::view::{self, View, ViewOptions};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-#[derive(Default)]
 pub struct AppState {
-    pub tree: RwLock<Option<Arc<Tree>>>,
+    pub tree: Arc<RwLock<Option<Arc<Tree>>>>,
     pub scan: Mutex<Option<Arc<Progress>>>,
+    pub guard: Arc<Guard>,
+    pub rules: Arc<Vec<Rule>>,
+    pub journal: Arc<RwLock<Option<Journal>>>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        AppState {
+            tree: Default::default(),
+            scan: Default::default(),
+            guard: Arc::new(Guard::for_current_user()),
+            rules: Arc::new(rules::builtin()),
+            journal: Default::default(),
+        }
+    }
 }
 
 impl AppState {
     pub fn tree(&self) -> Result<Arc<Tree>, String> {
-        self.tree
-            .read()
-            .map_err(|_| "state poisoned".to_string())?
-            .clone()
-            .ok_or_else(|| "No scan yet".to_string())
+        current_tree(&self.tree).ok_or_else(|| "No scan yet".to_string())
     }
+}
+
+fn current_tree(slot: &RwLock<Option<Arc<Tree>>>) -> Option<Arc<Tree>> {
+    slot.read().ok().and_then(|t| t.clone())
 }
 
 #[derive(Clone, Serialize)]
@@ -46,6 +64,11 @@ pub struct Target {
 }
 
 #[tauri::command]
+pub fn home_dir() -> Option<String> {
+    dirs::home_dir().map(|p| p.display().to_string())
+}
+
+#[tauri::command]
 pub fn scan_targets() -> Vec<Target> {
     let mut v = vec![];
     if let Some(home) = dirs::home_dir() {
@@ -57,7 +80,7 @@ pub fn scan_targets() -> Vec<Target> {
     if cfg!(windows) {
         for letter in b'C'..=b'Z' {
             let p = format!("{}:\\", letter as char);
-            if std::path::Path::new(&p).exists() {
+            if Path::new(&p).exists() {
                 v.push(Target {
                     label: format!("Drive {}:", letter as char),
                     path: p,
@@ -89,7 +112,6 @@ pub fn start_scan(app: AppHandle, state: State<'_, AppState>, path: String) -> R
     }
 
     let done = Arc::new(AtomicBool::new(false));
-    // progress ticker
     {
         let app = app.clone();
         let progress = progress.clone();
@@ -113,6 +135,9 @@ pub fn start_scan(app: AppHandle, state: State<'_, AppState>, path: String) -> R
             .ok()
             .and_then(|s| s.clone())
             .is_some_and(|p| Arc::ptr_eq(&p, &progress));
+        if !current {
+            return;
+        }
         match result {
             Ok(res) => {
                 let summary = ScanDone {
@@ -124,9 +149,6 @@ pub fn start_scan(app: AppHandle, state: State<'_, AppState>, path: String) -> R
                     cancelled: res.cancelled,
                     elapsed_ms: started.elapsed().as_millis() as u64,
                 };
-                if !current {
-                    return;
-                }
                 if !res.cancelled {
                     if let Ok(mut t) = state.tree.write() {
                         *t = Some(Arc::new(res.tree));
@@ -135,9 +157,7 @@ pub fn start_scan(app: AppHandle, state: State<'_, AppState>, path: String) -> R
                 let _ = app.emit("scan-done", summary);
             }
             Err(e) => {
-                if current {
-                    let _ = app.emit("scan-error", e.to_string());
-                }
+                let _ = app.emit("scan-error", e.to_string());
             }
         }
     });
@@ -196,4 +216,103 @@ pub fn node_info(state: State<'_, AppState>, id: NodeId) -> Result<NodeInfo, Str
             n.size as f64 / tree.root().size as f64
         },
     })
+}
+
+// ── cleaning ─────────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn analyze_clean(state: State<'_, AppState>) -> Result<Analysis, String> {
+    let tree = current_tree(&state.tree);
+    let guard = state.guard.clone();
+    let rules = state.rules.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        cleaner::analyze(
+            &rules,
+            &guard,
+            &Env::current(),
+            tree.as_deref(),
+            rules::current_os(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn trash_paths(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    source: String,
+    dry_run: bool,
+) -> Result<Report, String> {
+    let guard = state.guard.clone();
+    let journal = state.journal.read().ok().and_then(|j| j.clone());
+    let tree_slot = state.tree.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = cleaner::remove(
+            &guard,
+            &SystemTrash,
+            journal.as_ref(),
+            &paths,
+            &source,
+            dry_run,
+        );
+        if !report.dry_run {
+            forget_removed(&tree_slot, &report);
+        }
+        report
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Keep the treemap honest after items went to the Trash.
+fn forget_removed(slot: &RwLock<Option<Arc<Tree>>>, report: &Report) {
+    let Ok(mut guard) = slot.write() else { return };
+    let Some(tree) = guard.as_mut() else { return };
+    let tree = Arc::make_mut(tree);
+    for o in report.outcomes.iter().filter(|o| o.ok) {
+        if let Some(id) = tree.find(Path::new(&o.path)) {
+            tree.mark_removed(id);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn read_journal(state: State<'_, AppState>) -> Vec<Entry> {
+    state
+        .journal
+        .read()
+        .ok()
+        .and_then(|j| j.as_ref().map(|j| j.read(500)))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn open_journal_folder(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let path = {
+        let j = state.journal.read().map_err(|e| e.to_string())?;
+        j.as_ref()
+            .map(|j| j.path().to_path_buf())
+            .ok_or("No journal yet")?
+    };
+    if path.exists() {
+        app.opener()
+            .reveal_item_in_dir(&path)
+            .map_err(|e| e.to_string())
+    } else {
+        Err("Nothing has been cleaned yet".into())
+    }
+}
+
+#[tauri::command]
+pub fn save_png(path: String, data: Vec<u8>) -> Result<(), String> {
+    const SIG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let p = PathBuf::from(&path);
+    let is_png = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+    if !p.is_absolute() || !is_png || !data.starts_with(SIG) {
+        return Err("Only PNG images can be saved".into());
+    }
+    std::fs::write(&p, data).map_err(|e| e.to_string())
 }

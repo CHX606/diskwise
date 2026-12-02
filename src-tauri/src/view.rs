@@ -107,6 +107,9 @@ fn build_node(tree: &Tree, id: NodeId, depth: u8, min_size: u64, max_children: u
     // Children are sorted by size, so once one is too small all following are.
     for c in tree.children(id) {
         let child = &tree.nodes[c as usize];
+        if child.size == 0 {
+            continue;
+        }
         if child.size >= min_size.max(1) && out.children.len() < max_children {
             out.children
                 .push(build_node(tree, c, depth - 1, min_size, max_children));
@@ -116,6 +119,8 @@ fn build_node(tree: &Tree, id: NodeId, depth: u8, min_size: u64, max_children: u
             rest_count += 1;
         }
     }
+    // Removed items can leave siblings out of order.
+    out.children.sort_by_key(|c| std::cmp::Reverse(c.size));
     if rest_count > 0 && rest_size > 0 {
         out.children.push(ViewNode {
             id: None,

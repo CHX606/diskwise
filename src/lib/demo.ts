@@ -88,7 +88,7 @@ function buildSpec(): Spec {
     Array.from({ length: n }, (_, i): Spec => [
       `${prefix}-${String(i + 1).padStart(3, "0")}.${ext}`,
       Math.round(avg * (0.3 + r() * 1.4)),
-      Math.round(age * r()),
+      Math.round(age * (0.75 + r() * 0.5)),
     ]);
   const project = (name: string, nm: number, age: number): Spec => [
     name,
@@ -102,8 +102,8 @@ function buildSpec(): Spec {
         ],
         age,
       ],
-      ["src", files("module", "ts", 30, 18_000, age)],
-      ["dist", files("bundle", "js", 6, 2 * MB, age)],
+      ["src", files("module", "ts", 30, 18_000, age), age],
+      ["dist", files("bundle", "js", 6, 2 * MB, age), age],
       ["package.json", 2_000, age],
     ],
     age,
@@ -354,15 +354,23 @@ export function demoClean(): CleanAnalysis {
     description,
     risk,
     infoOnly,
+    needsScan: false,
     size: list.reduce((s, i) => s + i.size, 0),
     items: list,
   });
+  const activity = (n: DNode) =>
+    Math.max(
+      0,
+      ...t.nodes[n.parent].children.filter((c) => c !== n.id).map((c) => t.nodes[c].mtime),
+    );
   const nm = t
     .findDir("node_modules")
-    .filter((n) => NOW - t.nodes[n.parent].mtime > 30 * DAY)
-    .map((n) => ({ path: t.path(n.id), size: n.size, mtime: t.nodes[n.parent].mtime }));
+    .filter((n) => NOW - activity(n) > 30 * DAY)
+    .map((n) => ({ path: t.path(n.id), size: n.size, mtime: activity(n) }));
   const large = t.nodes
     .filter((n) => n.kind !== "dir" && n.size > 500 * MB && NOW - n.mtime > 90 * DAY)
+    // app data is protected by the safety guard, so it is never offered
+    .filter((n) => !t.path(n.id).includes("/Library/"))
     .map((n) => ({ path: t.path(n.id), size: n.size, mtime: n.mtime }));
   const downloads = t
     .childrenOf(`${DEMO_HOME}/Downloads`)
@@ -431,7 +439,7 @@ export function demoClean(): CleanAnalysis {
         downloads,
         "review",
       ),
-    ],
+    ].filter((g) => g.size > 0),
   };
 }
 
