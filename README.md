@@ -11,7 +11,7 @@ A fast, free and open-source disk usage analyzer and cleaner for macOS, Windows 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows-1f2329?style=for-the-badge&logo=windows&logoColor=white)](../../releases/latest)
 [![Download for Linux](https://img.shields.io/badge/Download-Linux-1f2329?style=for-the-badge&logo=linux&logoColor=white)](../../releases/latest)
 
-[![CI](https://github.com/OWNER/diskwise/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/diskwise/actions/workflows/ci.yml)
+[![CI](https://github.com/beanzermany-lang/diskwise/actions/workflows/ci.yml/badge.svg)](https://github.com/beanzermany-lang/diskwise/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 <img src="docs/media/demo.gif" width="860" alt="diskwise scanning a home folder, drilling into the treemap and moving caches to the Trash">
@@ -89,7 +89,7 @@ sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchel
 Then:
 
 ```sh
-git clone https://github.com/OWNER/diskwise.git
+git clone https://github.com/beanzermany-lang/diskwise.git
 cd diskwise
 npm install
 npm run tauri dev       # run the app with hot reload
