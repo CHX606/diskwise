@@ -16,6 +16,8 @@ pub struct ViewNode {
     pub size: u64,
     pub items: u64,
     pub kind: Kind,
+    /// Main file kind inside a folder (same as `kind` for files).
+    pub dominant: Kind,
     pub mtime: i64,
     /// Number of entries merged into this node (aggregate nodes only).
     pub merged: u32,
@@ -86,6 +88,7 @@ fn build_node(tree: &Tree, id: NodeId, depth: u8, min_size: u64, max_children: u
         size: n.size,
         items: n.items,
         kind: n.kind,
+        dominant: if n.is_dir() { n.dominant } else { n.kind },
         mtime: n.mtime,
         merged: 0,
         truncated: false,
@@ -120,6 +123,7 @@ fn build_node(tree: &Tree, id: NodeId, depth: u8, min_size: u64, max_children: u
             size: rest_size,
             items: rest_items,
             kind: Kind::Other,
+            dominant: Kind::Other,
             mtime: 0,
             merged: rest_count,
             truncated: false,

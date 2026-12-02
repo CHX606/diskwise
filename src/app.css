@@ -1,0 +1,214 @@
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+
+/* Design tokens. Kind colours come from a CVD-checked categorical order
+   (video, archive, image, document, audio, code, app); "other" and folders
+   stay neutral so colour always means "file type". */
+:root {
+  color-scheme: light;
+  --bg: #eef1f5;
+  --panel: #ffffff;
+  --panel-2: #f5f7fa;
+  --line: #dde2e9;
+  --text: #191c22;
+  --text-2: #565d6a;
+  --text-3: #858c98;
+  --ink: #191c22;
+  --on-ink: #ffffff;
+  --focus: #257de0;
+  --surface: #ffffff;
+  --frame: #e9edf2;
+  --danger: #c4383a;
+  --ok: #17803a;
+
+  --k-video: #257de0;
+  --k-archive: #f47230;
+  --k-image: #00b894;
+  --k-document: #f2a600;
+  --k-audio: #ee7fac;
+  --k-code: #008a17;
+  --k-app: #6a4ce2;
+  --k-other: #a7adb7;
+  --k-dir: #c5cbd4;
+
+  --r-s: 5px;
+  --r-m: 8px;
+  --r-l: 12px;
+  --shadow-pop: 0 12px 32px rgb(20 26 38 / 0.18), 0 2px 6px rgb(20 26 38 / 0.08);
+
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-xs: 11.5px;
+  --fs-s: 12.5px;
+  --fs-m: 13.5px;
+  --fs-l: 17px;
+  --fs-xl: 26px;
+  --fs-hero: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #12151a;
+    --panel: #1a1e25;
+    --panel-2: #20252e;
+    --line: #2a303b;
+    --text: #eceef2;
+    --text-2: #a3aab6;
+    --text-3: #727a87;
+    --ink: #eceef2;
+    --on-ink: #12151a;
+    --focus: #5aa2f2;
+    --surface: #171a20;
+    --frame: #232832;
+    --danger: #f06567;
+    --ok: #3fc067;
+    --k-video: #338ced;
+    --k-archive: #e76624;
+    --k-image: #00a888;
+    --k-document: #d28e05;
+    --k-audio: #e24d8b;
+    --k-code: #0aac23;
+    --k-app: #9887ef;
+    --k-other: #5b6370;
+    --k-dir: #394150;
+    --shadow-pop: 0 14px 36px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12151a;
+  --panel: #1a1e25;
+  --panel-2: #20252e;
+  --line: #2a303b;
+  --text: #eceef2;
+  --text-2: #a3aab6;
+  --text-3: #727a87;
+  --ink: #eceef2;
+  --on-ink: #12151a;
+  --focus: #5aa2f2;
+  --surface: #171a20;
+  --frame: #232832;
+  --danger: #f06567;
+  --ok: #3fc067;
+  --k-video: #338ced;
+  --k-archive: #e76624;
+  --k-image: #00a888;
+  --k-document: #d28e05;
+  --k-audio: #e24d8b;
+  --k-code: #0aac23;
+  --k-app: #9887ef;
+  --k-other: #5b6370;
+  --k-dir: #394150;
+  --shadow-pop: 0 14px 36px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-m);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 500;
+  font-size: var(--fs-s);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--panel-2);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--ink);
+  opacity: 0.88;
+}
+.btn.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+.btn.quiet:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.btn.large {
+  height: 40px;
+  padding: 0 18px;
+  font-size: var(--fs-m);
+}
+
+.muted {
+  color: var(--text-2);
+}
+.faint {
+  color: var(--text-3);
+}
+.mono-path {
+  font-size: var(--fs-s);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

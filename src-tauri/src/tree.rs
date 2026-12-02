@@ -24,7 +24,23 @@ pub enum Kind {
     Other,
 }
 
+/// File kinds in a fixed order, used to index per-kind byte counters.
+pub const FILE_KINDS: [Kind; 8] = [
+    Kind::Video,
+    Kind::Image,
+    Kind::Audio,
+    Kind::Code,
+    Kind::Archive,
+    Kind::Document,
+    Kind::App,
+    Kind::Other,
+];
+
 impl Kind {
+    fn index(self) -> usize {
+        FILE_KINDS.iter().position(|k| *k == self).unwrap_or(7)
+    }
+
     /// Classify a file by its extension.
     pub fn from_name(name: &str) -> Kind {
         let ext = match name.rsplit_once('.') {
@@ -35,7 +51,7 @@ impl Kind {
             "mp4" | "mkv" | "mov" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mpg" | "mpeg"
             | "3gp" | "mts" => Kind::Video,
             "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "avif" | "bmp" | "tif"
-            | "tiff" | "raw" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "psd" | "svg" => Kind::Image,
+            | "tiff" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "psd" | "svg" => Kind::Image,
             "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" | "opus" | "aiff" | "wma" => Kind::Audio,
             "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "go" | "java" | "kt" | "c" | "h"
             | "cpp" | "hpp" | "cc" | "cs" | "rb" | "php" | "swift" | "m" | "scala" | "sh"
@@ -43,7 +59,7 @@ impl Kind {
             | "lua" | "sql" | "map" | "wasm" | "o" | "a" | "rlib" | "pyc" | "class" | "jar"
             | "d" | "rmeta" => Kind::Code,
             "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "7z" | "rar" | "iso" | "img"
-            | "dmg" | "vmdk" | "vdi" | "qcow2" | "pkg" | "deb" | "rpm" | "msi" | "apk"
+            | "raw" | "dmg" | "vmdk" | "vdi" | "qcow2" | "pkg" | "deb" | "rpm" | "msi" | "apk"
             | "appimage" | "snap" => Kind::Archive,
             "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp"
             | "txt" | "md" | "rtf" | "epub" | "csv" | "pages" | "numbers" | "key" => Kind::Document,
@@ -66,6 +82,8 @@ pub struct Node {
     /// Newest of access/modification time in the subtree (unix seconds).
     pub used: i64,
     pub kind: Kind,
+    /// For folders: the file kind that takes the most bytes inside.
+    pub dominant: Kind,
     pub first_child: u32,
     pub child_count: u32,
 }
@@ -121,7 +139,51 @@ impl Tree {
             n.first_child = first;
             n.child_count = count;
         }
-        Tree { root_path, nodes }
+        let mut tree = Tree { root_path, nodes };
+        tree.compute_dominant_kinds();
+        tree
+    }
+
+    /// Children always have larger ids than their parent (BFS order), so one
+    /// reverse pass aggregates per-kind bytes bottom-up.
+    fn compute_dominant_kinds(&mut self) {
+        let n = self.nodes.len();
+        let mut slot = vec![u32::MAX; n];
+        let mut acc: Vec<[u64; 8]> = vec![];
+        for (i, node) in self.nodes.iter().enumerate() {
+            if node.is_dir() {
+                slot[i] = acc.len() as u32;
+                acc.push([0; 8]);
+            }
+        }
+        for i in (1..n).rev() {
+            let node = &self.nodes[i];
+            let ps = slot[node.parent as usize] as usize;
+            if node.is_dir() {
+                let mine = acc[slot[i] as usize];
+                for (k, v) in mine.iter().enumerate() {
+                    acc[ps][k] += v;
+                }
+            } else {
+                acc[ps][node.kind.index()] += node.size;
+            }
+        }
+        for (i, node) in self.nodes.iter_mut().enumerate() {
+            if node.is_dir() {
+                let a = &acc[slot[i] as usize];
+                let (best, bytes) = a
+                    .iter()
+                    .enumerate()
+                    .max_by_key(|(_, v)| **v)
+                    .map(|(k, v)| (k, *v))
+                    .unwrap_or((7, 0));
+                node.dominant = if bytes == 0 {
+                    Kind::Other
+                } else {
+                    FILE_KINDS[best]
+                };
+            }
+        }
     }
 
     pub fn root(&self) -> &Node {
@@ -186,6 +248,7 @@ fn node_from(e: &Entry, parent: NodeId) -> Node {
         } else {
             Kind::from_name(&e.name)
         },
+        dominant: Kind::Other,
         first_child: 0,
         child_count: 0,
     }
@@ -221,6 +284,7 @@ mod tests {
         assert_eq!(Kind::from_name("photo.heic"), Kind::Image);
         assert_eq!(Kind::from_name("main.rs"), Kind::Code);
         assert_eq!(Kind::from_name("backup.tar"), Kind::Archive);
+        assert_eq!(Kind::from_name("Docker.raw"), Kind::Archive);
         assert_eq!(Kind::from_name(".bashrc"), Kind::Other);
         assert_eq!(Kind::from_name("README"), Kind::Other);
     }
@@ -246,5 +310,8 @@ mod tests {
         assert_eq!(t.ancestry(a).len(), 3);
         assert!(t.find(Path::new("/data/nope")).is_none());
         assert!(t.find(Path::new("/elsewhere")).is_none());
+        let big = t.find(Path::new("/data/big")).unwrap();
+        assert_eq!(t.nodes[big as usize].dominant, Kind::Video);
+        assert_eq!(t.root().dominant, Kind::Video);
     }
 }
