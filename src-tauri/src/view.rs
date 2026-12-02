@@ -234,7 +234,10 @@ mod tests {
         let v = build_view(&t, b, ViewOptions::default()).unwrap();
         let names: Vec<_> = v.crumbs.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["r", "a", "b"]);
-        assert_eq!(v.path, "/r/a/b");
+        assert_eq!(
+            std::path::Path::new(&v.path),
+            std::path::Path::new("/r/a/b")
+        );
         assert!(build_view(&t, 999, ViewOptions::default()).is_none());
     }
 }

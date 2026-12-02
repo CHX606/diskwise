@@ -1,0 +1,82 @@
+name: Release
+
+# Push a tag like v0.1.0 to build installers for macOS, Windows and Linux
+# and publish them as a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin
+          - platform: macos-latest
+            target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            target: ""
+            args: ""
+          - platform: windows-latest
+            target: ""
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      # tauri::generate_context! needs the built frontend, even for tests.
+      - run: npm ci && npm run build
+
+      - name: Test before packaging
+        working-directory: src-tauri
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo test
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: diskwise ${{ github.ref_name }}
+          releaseBody: |
+            Download the installer for your system below.
+
+            | System | File |
+            | --- | --- |
+            | macOS (Apple Silicon) | `diskwise_*_aarch64.dmg` |
+            | macOS (Intel) | `diskwise_*_x64.dmg` |
+            | Windows | `diskwise_*_x64-setup.exe` or `.msi` |
+            | Linux | `.AppImage`, `.deb` or `.rpm` |
+
+            **macOS:** this build is not notarized yet. If macOS says the app is damaged, run
+            `xattr -cr /Applications/diskwise.app` once, then open it.
+            **Windows:** SmartScreen may warn about an unknown publisher. Choose *More info → Run anyway*.
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

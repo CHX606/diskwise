@@ -426,7 +426,8 @@ mod tests {
     #[test]
     fn root_and_relative_paths_are_denied() {
         let f = fx();
-        assert_eq!(denied(&f.guard, Path::new("/")), Denied::Root);
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
+        assert_eq!(denied(&f.guard, Path::new(root)), Denied::Root);
         assert_eq!(
             denied(&f.guard, Path::new("Downloads/big.iso")),
             Denied::NotAbsolute

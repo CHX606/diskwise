@@ -604,7 +604,7 @@ mod tests {
 
         let nm = group(&a, "dev.nm");
         assert_eq!(nm.items.len(), 1);
-        assert!(nm.items[0].path.contains("Projects/old/node_modules"));
+        assert!(Path::new(&nm.items[0].path).ends_with("Projects/old/node_modules"));
 
         let big = group(&a, "files.big");
         assert_eq!(big.items.len(), 1);

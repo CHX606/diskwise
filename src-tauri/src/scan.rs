@@ -84,6 +84,8 @@ impl std::fmt::Display for ScanError {
 struct Ctx<'a> {
     progress: &'a Progress,
     skip: HashSet<PathBuf>,
+    // Hard-link detection needs inode numbers, which only Unix exposes.
+    #[cfg_attr(not(unix), allow(dead_code))]
     seen_inodes: Mutex<HashSet<(u64, u64)>>,
     errors: Mutex<Vec<ScanErrorEntry>>,
 }
