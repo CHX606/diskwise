@@ -2,6 +2,7 @@
   import "../app.css";
   import { onMount } from "svelte";
   import { api } from "$lib/api";
+  import { loadRecentScans, rememberScan, type RecentScan } from "$lib/recentScans";
   import type {
     ScanDone,
     ScanProgress as Progress,
@@ -30,6 +31,7 @@
   let scanning = $state(false);
   let showStart = $state(true);
   let targets = $state<Target[]>([]);
+  let recent = $state<RecentScan[]>([]);
   let home = $state<string | null>(null);
   let scanPath = $state("");
   let progress = $state<Progress>({ files: 0, dirs: 0, bytes: 0, errors: 0 });
@@ -43,6 +45,7 @@
   onMount(async () => {
     theme = localStorage.getItem("theme") ?? "system";
     dryRun = localStorage.getItem("dryRun") === "1";
+    recent = loadRecentScans();
     applyTheme();
     [targets, home] = await Promise.all([api.targets(), api.home()]);
   });
@@ -74,6 +77,7 @@
       const done = await api.scan(path, (p) => (progress = p));
       if (!done.cancelled) {
         summary = done;
+        recent = rememberScan(recent, { path, size: done.totalSize, scannedAt: Date.now() });
         showStart = false;
       }
     } catch (e) {
@@ -177,7 +181,7 @@
       {#if summary && !showStart}
         <Explorer {summary} {theme} {refresh} ontrash={(items) => openConfirm(items, "explorer")} />
       {:else}
-        <StartScreen {targets} {error} onscan={scan} onpick={pick} />
+        <StartScreen {targets} {recent} {error} onscan={scan} onpick={pick} />
       {/if}
     {:else if tab === "clean"}
       <CleanView

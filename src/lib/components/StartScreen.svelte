@@ -1,14 +1,17 @@
 <script lang="ts">
   import type { Target } from "$lib/types";
+  import type { RecentScan } from "$lib/recentScans";
+  import { bytes } from "$lib/format";
   import Logo from "./Logo.svelte";
 
   interface Props {
     targets: Target[];
+    recent: RecentScan[];
     error: string | null;
     onscan: (path: string) => void;
     onpick: () => void;
   }
-  let { targets, error, onscan, onpick }: Props = $props();
+  let { targets, recent, error, onscan, onpick }: Props = $props();
 </script>
 
 <section class="start">
@@ -36,6 +39,20 @@
       </button>
     </div>
 
+    {#if recent.length}
+      <h2>Recent scans</h2>
+      <div class="targets">
+        {#each recent as scan (scan.path)}
+          <button class="target" onclick={() => onscan(scan.path)}>
+            <span class="t-path t-label" title={scan.path}>{scan.path}</span>
+            <span class="details faint">
+              {bytes(scan.size)} · {new Date(scan.scannedAt).toLocaleDateString()}
+            </span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+
     <p class="promise faint">
       Scanning only reads. Nothing is removed until you review a list and confirm it, and removed
       items go to the Trash so you can put them back.
@@ -49,6 +66,7 @@
     display: grid;
     place-items: center;
     padding: 32px;
+    overflow: auto;
   }
   .inner {
     width: min(560px, 100%);
@@ -64,6 +82,14 @@
     font-size: var(--fs-l);
     margin: 0 0 28px;
     max-width: 46ch;
+  }
+  h2 {
+    font-size: var(--fs-m);
+    margin: 20px 0 8px;
+  }
+  .details {
+    flex-shrink: 0;
+    font-size: var(--fs-s);
   }
   .targets {
     display: grid;
