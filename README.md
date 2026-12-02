@@ -109,7 +109,7 @@ cd src-tauri && cargo clippy --all-targets -- -D warnings
 
 - **Rust** ([`src-tauri/src`](src-tauri/src)): a parallel scanner with `rayon` that never follows symlinks, measures on-disk size and counts hard links once. The full tree stays in Rust, and the UI asks for small, pruned views, so the treemap stays smooth with millions of files.
 - **Svelte 5 + TypeScript** ([`src`](src)): the treemap is drawn on a canvas with `d3-hierarchy`.
-- **Tauri 2** joins the two and uses the system webview, so the app stays small.
+- **Tauri 2** joins the two and uses the system webview, so the app stays small: the Linux `.deb` is about 3 MB.
 
 More in [`docs/PLAN.md`](docs/PLAN.md) and [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
