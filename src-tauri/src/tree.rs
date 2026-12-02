@@ -1,0 +1,250 @@
+//! In-memory scan result.
+//!
+//! The tree is stored as a flat arena where the children of every directory
+//! are contiguous and sorted by size (largest first). The UI never gets the
+//! whole arena — see `view.rs`.
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+pub type NodeId = u32;
+pub const NO_PARENT: NodeId = u32::MAX;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Dir,
+    Video,
+    Image,
+    Audio,
+    Code,
+    Archive,
+    Document,
+    App,
+    Other,
+}
+
+impl Kind {
+    /// Classify a file by its extension.
+    pub fn from_name(name: &str) -> Kind {
+        let ext = match name.rsplit_once('.') {
+            Some((stem, ext)) if !stem.is_empty() => ext.to_ascii_lowercase(),
+            _ => return Kind::Other,
+        };
+        match ext.as_str() {
+            "mp4" | "mkv" | "mov" | "avi" | "webm" | "m4v" | "wmv" | "flv" | "mpg" | "mpeg"
+            | "3gp" | "mts" => Kind::Video,
+            "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "avif" | "bmp" | "tif"
+            | "tiff" | "raw" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "psd" | "svg" => Kind::Image,
+            "mp3" | "wav" | "flac" | "aac" | "m4a" | "ogg" | "opus" | "aiff" | "wma" => Kind::Audio,
+            "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "go" | "java" | "kt" | "c" | "h"
+            | "cpp" | "hpp" | "cc" | "cs" | "rb" | "php" | "swift" | "m" | "scala" | "sh"
+            | "json" | "yaml" | "yml" | "toml" | "html" | "css" | "scss" | "svelte" | "vue"
+            | "lua" | "sql" | "map" | "wasm" | "o" | "a" | "rlib" | "pyc" | "class" | "jar"
+            | "d" | "rmeta" => Kind::Code,
+            "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "7z" | "rar" | "iso" | "img"
+            | "dmg" | "vmdk" | "vdi" | "qcow2" | "pkg" | "deb" | "rpm" | "msi" | "apk"
+            | "appimage" | "snap" => Kind::Archive,
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp"
+            | "txt" | "md" | "rtf" | "epub" | "csv" | "pages" | "numbers" | "key" => Kind::Document,
+            "exe" | "dll" | "so" | "dylib" | "app" | "bin" | "sys" => Kind::App,
+            _ => Kind::Other,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub name: Box<str>,
+    pub parent: NodeId,
+    /// Bytes on disk, including all descendants.
+    pub size: u64,
+    /// Number of files in the subtree (1 for a file).
+    pub items: u64,
+    /// Newest modification time in the subtree (unix seconds).
+    pub mtime: i64,
+    /// Newest of access/modification time in the subtree (unix seconds).
+    pub used: i64,
+    pub kind: Kind,
+    pub first_child: u32,
+    pub child_count: u32,
+}
+
+impl Node {
+    pub fn is_dir(&self) -> bool {
+        self.kind == Kind::Dir
+    }
+}
+
+/// Nested form produced by the scanner, flattened into a `Tree` afterwards.
+#[derive(Debug, Default)]
+pub struct Entry {
+    pub name: String,
+    pub size: u64,
+    pub items: u64,
+    pub mtime: i64,
+    pub used: i64,
+    pub is_dir: bool,
+    pub children: Vec<Entry>,
+}
+
+#[derive(Debug)]
+pub struct Tree {
+    pub root_path: PathBuf,
+    pub nodes: Vec<Node>,
+}
+
+impl Tree {
+    /// Flatten a nested scan result. Children end up contiguous and sorted by
+    /// size, largest first.
+    pub fn from_entry(root_path: PathBuf, root: Entry) -> Tree {
+        let mut nodes: Vec<Node> = Vec::with_capacity(root.items as usize + 1);
+        // Queue of (entry, index of its node in `nodes`).
+        let mut queue: std::collections::VecDeque<(Entry, NodeId)> = Default::default();
+        nodes.push(node_from(&root, NO_PARENT));
+        queue.push_back((root, 0));
+        while let Some((mut entry, id)) = queue.pop_front() {
+            if entry.children.is_empty() {
+                continue;
+            }
+            entry
+                .children
+                .sort_unstable_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+            let first = nodes.len() as u32;
+            let count = entry.children.len() as u32;
+            for child in entry.children {
+                let child_id = nodes.len() as NodeId;
+                nodes.push(node_from(&child, id));
+                queue.push_back((child, child_id));
+            }
+            let n = &mut nodes[id as usize];
+            n.first_child = first;
+            n.child_count = count;
+        }
+        Tree { root_path, nodes }
+    }
+
+    pub fn root(&self) -> &Node {
+        &self.nodes[0]
+    }
+
+    pub fn get(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.get(id as usize)
+    }
+
+    pub fn children(&self, id: NodeId) -> std::ops::Range<NodeId> {
+        match self.get(id) {
+            Some(n) => n.first_child..n.first_child + n.child_count,
+            None => 0..0,
+        }
+    }
+
+    /// Ids from the root down to `id` (inclusive).
+    pub fn ancestry(&self, id: NodeId) -> Vec<NodeId> {
+        let mut chain = vec![];
+        let mut cur = id;
+        while cur != NO_PARENT && (cur as usize) < self.nodes.len() {
+            chain.push(cur);
+            cur = self.nodes[cur as usize].parent;
+        }
+        chain.reverse();
+        chain
+    }
+
+    pub fn path_of(&self, id: NodeId) -> PathBuf {
+        let mut p = self.root_path.clone();
+        for a in self.ancestry(id).into_iter().skip(1) {
+            p.push(&*self.nodes[a as usize].name);
+        }
+        p
+    }
+
+    /// Find the node for an absolute path inside the scanned root.
+    pub fn find(&self, path: &Path) -> Option<NodeId> {
+        let rel = path.strip_prefix(&self.root_path).ok()?;
+        let mut cur: NodeId = 0;
+        for comp in rel.components() {
+            let name = comp.as_os_str().to_string_lossy();
+            cur = self
+                .children(cur)
+                .find(|&c| *self.nodes[c as usize].name == *name)?;
+        }
+        Some(cur)
+    }
+}
+
+fn node_from(e: &Entry, parent: NodeId) -> Node {
+    Node {
+        name: e.name.clone().into_boxed_str(),
+        parent,
+        size: e.size,
+        items: e.items,
+        mtime: e.mtime,
+        used: e.used,
+        kind: if e.is_dir {
+            Kind::Dir
+        } else {
+            Kind::from_name(&e.name)
+        },
+        first_child: 0,
+        child_count: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(name: &str, size: u64) -> Entry {
+        Entry {
+            name: name.into(),
+            size,
+            items: 1,
+            ..Default::default()
+        }
+    }
+
+    fn dir(name: &str, children: Vec<Entry>) -> Entry {
+        Entry {
+            name: name.into(),
+            size: children.iter().map(|c| c.size).sum(),
+            items: children.iter().map(|c| c.items).sum(),
+            is_dir: true,
+            children,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn kinds_from_extension() {
+        assert_eq!(Kind::from_name("Movie.MKV"), Kind::Video);
+        assert_eq!(Kind::from_name("photo.heic"), Kind::Image);
+        assert_eq!(Kind::from_name("main.rs"), Kind::Code);
+        assert_eq!(Kind::from_name("backup.tar"), Kind::Archive);
+        assert_eq!(Kind::from_name(".bashrc"), Kind::Other);
+        assert_eq!(Kind::from_name("README"), Kind::Other);
+    }
+
+    #[test]
+    fn flatten_sorts_children_and_resolves_paths() {
+        let root = dir(
+            "root",
+            vec![
+                file("small.txt", 10),
+                dir("big", vec![file("a.mp4", 500), file("b.mp4", 200)]),
+                file("mid.zip", 300),
+            ],
+        );
+        let t = Tree::from_entry(PathBuf::from("/data"), root);
+        assert_eq!(t.root().size, 1010);
+        let names: Vec<_> = t.children(0).map(|c| &*t.nodes[c as usize].name).collect();
+        assert_eq!(names, ["big", "mid.zip", "small.txt"]);
+
+        let a = t.find(Path::new("/data/big/a.mp4")).expect("a.mp4 found");
+        assert_eq!(t.nodes[a as usize].kind, Kind::Video);
+        assert_eq!(t.path_of(a), PathBuf::from("/data/big/a.mp4"));
+        assert_eq!(t.ancestry(a).len(), 3);
+        assert!(t.find(Path::new("/data/nope")).is_none());
+        assert!(t.find(Path::new("/elsewhere")).is_none());
+    }
+}
