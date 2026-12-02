@@ -15,13 +15,15 @@
   import Explorer from "$lib/components/Explorer.svelte";
   import CleanView from "$lib/components/CleanView.svelte";
   import HistoryView from "$lib/components/HistoryView.svelte";
+  import DuplicatesView from "$lib/components/DuplicatesView.svelte";
   import ConfirmTrash from "$lib/components/ConfirmTrash.svelte";
 
-  type Tab = "explore" | "clean" | "history";
+  type Tab = "explore" | "clean" | "duplicates" | "history";
   const TABS: { id: Tab; label: string; key: string }[] = [
     { id: "explore", label: "Explore", key: "1" },
     { id: "clean", label: "Clean up", key: "2" },
-    { id: "history", label: "History", key: "3" },
+    { id: "duplicates", label: "Duplicates", key: "3" },
+    { id: "history", label: "History", key: "4" },
   ];
 
   let tab = $state<Tab>("explore");
@@ -184,6 +186,14 @@
         hasScan={!!summary}
         onreview={(r) => (confirm = r)}
         onscanhome={() => home && scan(home)}
+      />
+    {:else if tab === "duplicates"}
+      <DuplicatesView
+        {home}
+        {refresh}
+        hasScan={!!summary}
+        scanRoot={summary?.rootPath ?? null}
+        onreview={(r) => (confirm = r)}
       />
     {:else}
       <HistoryView {home} {refresh} />

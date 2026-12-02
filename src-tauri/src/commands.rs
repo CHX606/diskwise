@@ -1,6 +1,7 @@
 //! Thin Tauri command layer. All logic lives in the other modules.
 
 use crate::cleaner::{self, Analysis, Report, SystemTrash};
+use crate::duplicates::{self, DupGroup};
 use crate::journal::{Entry, Journal};
 use crate::rules::{self, Env, Rule};
 use crate::safety::Guard;
@@ -20,6 +21,7 @@ pub struct AppState {
     pub guard: Arc<Guard>,
     pub rules: Arc<Vec<Rule>>,
     pub journal: Arc<RwLock<Option<Journal>>>,
+    pub dup_cancel: Arc<AtomicBool>,
 }
 
 impl Default for AppState {
@@ -30,6 +32,7 @@ impl Default for AppState {
             guard: Arc::new(Guard::for_current_user()),
             rules: Arc::new(rules::builtin()),
             journal: Default::default(),
+            dup_cancel: Default::default(),
         }
     }
 }
@@ -315,4 +318,29 @@ pub fn save_png(path: String, data: Vec<u8>) -> Result<(), String> {
         return Err("Only PNG images can be saved".into());
     }
     std::fs::write(&p, data).map_err(|e| e.to_string())
+}
+
+// ── duplicates ───────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn find_duplicates(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    min_size: u64,
+) -> Result<Vec<DupGroup>, String> {
+    let tree = state.tree()?;
+    let cancel = state.dup_cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+    tauri::async_runtime::spawn_blocking(move || {
+        duplicates::find(&tree, min_size.max(1), &cancel, |p| {
+            let _ = app.emit("dup-progress", p);
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn cancel_duplicates(state: State<'_, AppState>) {
+    state.dup_cancel.store(true, Ordering::Relaxed);
 }

@@ -1,5 +1,6 @@
 pub mod cleaner;
 pub mod commands;
+pub mod duplicates;
 pub mod journal;
 pub mod rules;
 pub mod safety;
@@ -36,6 +37,8 @@ pub fn run() {
             commands::read_journal,
             commands::open_journal_folder,
             commands::save_png,
+            commands::find_duplicates,
+            commands::cancel_duplicates,
         ])
         .run(tauri::generate_context!())
         .expect("error while running diskwise");
