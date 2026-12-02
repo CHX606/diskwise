@@ -658,7 +658,11 @@ mod tests {
             f.home.clone(),
             f.home.join(".ssh"),
             f.home.join(".ssh/id_rsa"),
-            f.home.join("Downloads/../.ssh"),
+            PathBuf::from(format!(
+                "{}{s}Downloads{s}..{s}.ssh",
+                f.home.display(),
+                s = std::path::MAIN_SEPARATOR
+            )),
             f.sys.clone(),
             f.sys.join("bin/sh"),
             PathBuf::from("/"),

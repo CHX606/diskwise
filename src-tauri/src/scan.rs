@@ -123,7 +123,8 @@ pub fn default_skips(root: &Path) -> Vec<PathBuf> {
 }
 
 pub fn scan(root: &Path, progress: &Progress) -> Result<ScanResult, ScanError> {
-    let root = fs::canonicalize(root).map_err(|e| ScanError::Io(root.to_path_buf(), e))?;
+    // dunce keeps Windows paths as `C:\...` instead of `\\?\C:\...` when it is safe.
+    let root = dunce::canonicalize(root).map_err(|e| ScanError::Io(root.to_path_buf(), e))?;
     let meta = fs::symlink_metadata(&root).map_err(|e| ScanError::Io(root.clone(), e))?;
     if !meta.is_dir() {
         return Err(ScanError::NotADirectory(root));

@@ -139,16 +139,19 @@ impl Guard {
         if !path.is_absolute() {
             return Err(Denied::NotAbsolute);
         }
-        if path
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
-        {
+        // `..` is a ParentDir component in normal paths, but a plain name in
+        // Windows verbatim paths (`\\?\C:\a\..\b`), so check the text too.
+        if path.components().any(|c| {
+            matches!(c, Component::ParentDir | Component::CurDir)
+                || c.as_os_str() == ".."
+                || c.as_os_str() == "."
+        }) {
             return Err(Denied::BadComponent);
         }
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return Err(Denied::Root);
         };
-        let parent = fs::canonicalize(parent).map_err(|_| Denied::Missing)?;
+        let parent = dunce::canonicalize(parent).map_err(|_| Denied::Missing)?;
         let resolved = parent.join(name);
         let meta = fs::symlink_metadata(&resolved).map_err(|_| Denied::Missing)?;
         if resolved.parent().is_none() || resolved.file_name().is_none() {
@@ -185,7 +188,7 @@ impl Guard {
 }
 
 fn canon_or_same(p: &Path) -> PathBuf {
-    fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    dunce::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 const FOLD_CASE: bool = cfg!(any(target_os = "macos", windows));
@@ -438,8 +441,15 @@ mod tests {
     #[test]
     fn traversal_is_denied() {
         let f = fx();
-        let sneaky = f.home.join("Downloads/../.ssh/id_ed25519");
+        // Built as text: on Windows, `join` would silently resolve the `..`.
+        let sneaky = PathBuf::from(format!(
+            "{}{s}Downloads{s}..{s}.ssh{s}id_ed25519",
+            f.home.display(),
+            s = std::path::MAIN_SEPARATOR
+        ));
         assert_eq!(denied(&f.guard, &sneaky), Denied::BadComponent);
+        // Even when `..` is resolved, the result is still protected.
+        assert!(f.guard.check(&f.home.join(".ssh/id_ed25519")).is_err());
         let dotted = PathBuf::from(format!("{}/./Downloads/big.iso", f.home.display()));
         // `Path::components` drops interior `.`, so this resolves normally.
         let _ = f.guard.check(&dotted);
