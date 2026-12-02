@@ -28,3 +28,19 @@ Short log of choices that shape the code. Newest last.
    journal.
 10. **Browser demo mode.** When the UI runs outside Tauri it uses generated
     sample data. Used for screenshots, the README GIF and UI tests.
+11. **`@tauri-apps/*` npm packages are pinned to the Rust crate minors**
+    (`~2.11`, `~2.5`, `~2.7`). Tauri refuses to build when they drift apart.
+12. **Colours are parsed in any CSS form.** WebKit (macOS/Linux webview)
+    shortens custom properties (`#ffffff` → `#fff`), so the treemap parses
+    `#rgb`, `#rrggbb` and `rgb()`.
+13. **Downloads on Linux** fall back to `~/Downloads` when xdg-user-dirs is
+    not configured (`dirs::download_dir()` returns `None` there).
+14. **System list keeps both link and target.** `/bin` → `/usr/bin` on modern
+    Linux: the guard stores the literal and the canonical path so neither the
+    link nor its target can be trashed.
+15. **Inside app-data zones only cache-named folders are open** (`Cache`,
+    `Caches`, `Code Cache`, `GPUCache`, `cache2`, `DerivedData`, `Logs`,
+    `Temp`, …) and only *strictly inside* them. Adding an exception means
+    changing `safety.rs`, never just the rules file.
+16. **Unsigned builds for v0.1.** Notarisation and code signing need paid
+    certificates; the release notes explain the first-run workaround.
