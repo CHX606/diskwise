@@ -148,6 +148,25 @@ mode = "self"
 paths = ["~/.npm/_cacache", "{local_data}/npm-cache/_cacache"]
 
 [[rule]]
+id = "dev.bun-cache"
+name = "Bun install cache"
+category = "Developer"
+description = "Downloaded packages. Bun fetches them again on a later install."
+risk = "safe"
+mode = "contents"
+paths = ["~/.bun/install/cache"]
+
+[[rule]]
+id = "dev.yarn-cache"
+name = "Yarn Classic cache"
+category = "Developer"
+description = "Downloaded packages. Yarn Classic fetches them again on a later install."
+risk = "safe"
+os = ["windows"]
+mode = "contents"
+paths = ["{local_data}/Yarn/Cache"]
+
+[[rule]]
 id = "dev.pip-cache"
 name = "pip cache"
 category = "Developer"
@@ -183,6 +202,15 @@ description = "Downloaded dependencies and build caches. Gradle re-creates them.
 risk = "safe"
 mode = "contents"
 paths = ["~/.gradle/caches"]
+
+[[rule]]
+id = "dev.gradle-wrapper-dists"
+name = "Gradle Wrapper distributions"
+category = "Developer"
+description = "Downloaded Gradle versions. The wrapper downloads the project's version on its next run."
+risk = "safe"
+mode = "contents"
+paths = ["~/.gradle/wrapper/dists"]
 
 [[rule]]
 id = "dev.stale-node-modules"
