@@ -90,6 +90,9 @@
     );
   });
   let chosenSize = $derived(chosen.reduce((s, i) => s + i.size, 0));
+  let where = $derived(
+    !scanRoot ? "the last scan" : scanRoot === home ? "your home folder" : tildify(scanRoot, home),
+  );
 </script>
 
 <section class="dups">
@@ -104,9 +107,7 @@
       {:else}
         <h1>Duplicates</h1>
         <p class="muted">
-          {#if hasScan}Find identical files in {scanRoot
-              ? tildify(scanRoot, home)
-              : "the last scan"}.
+          {#if hasScan}Find identical files in {where}.
           {:else}Scan a folder first, then look for identical files in it.{/if}
         </p>
       {/if}

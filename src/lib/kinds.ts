@@ -35,25 +35,42 @@ export function readKindColors(el: Element): Record<Kind, string> {
   return out;
 }
 
+/** Parse #rgb, #rrggbb or rgb()/rgba() into [r, g, b]. WebKit may hand back
+    custom properties in a shortened form (#fff), so accept all of them. */
+export function parseColor(c: string): [number, number, number] | null {
+  const v = c.trim().toLowerCase();
+  let m = /^#([0-9a-f]{3})$/.exec(v);
+  if (m) return [...m[1]].map((h) => parseInt(h + h, 16)) as [number, number, number];
+  m = /^#([0-9a-f]{6})$/.exec(v);
+  if (m) {
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(v);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return null;
+}
+
+function hex([r, g, b]: [number, number, number]): string {
+  return "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+}
+
 /** Pick black or white text for a fill colour. */
-export function textOn(hex: string): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return "#fff";
-  const n = parseInt(m[1], 16);
-  const lin = (c: number) => {
-    const v = c / 255;
+export function textOn(color: string): string {
+  const c = parseColor(color);
+  if (!c) return "#ffffff";
+  const lin = (x: number) => {
+    const v = x / 255;
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   };
-  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  const L = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
   return L > 0.36 ? "#14171c" : "#ffffff";
 }
 
-/** Mix two #rrggbb colours; t = share of `b`. */
+/** Mix two colours; t = share of `b`. */
 export function mix(a: string, b: string, t: number): string {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
-  if (Number.isNaN(pa) || Number.isNaN(pb)) return a;
-  const ch = (shift: number) =>
-    Math.round(((pa >> shift) & 255) * (1 - t) + ((pb >> shift) & 255) * t);
-  return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+  const ca = parseColor(a);
+  const cb = parseColor(b);
+  if (!ca || !cb) return a;
+  return hex([0, 1, 2].map((i) => ca[i] * (1 - t) + cb[i] * t) as [number, number, number]);
 }

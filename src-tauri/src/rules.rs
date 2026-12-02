@@ -147,13 +147,19 @@ pub struct Env {
 
 impl Env {
     pub fn current() -> Env {
+        let home = dirs::home_dir().unwrap_or_default();
+        // Linux only reports a Downloads folder when xdg-user-dirs is set up.
+        let downloads = dirs::download_dir().or_else(|| {
+            let d = home.join("Downloads");
+            d.is_dir().then_some(d)
+        });
         Env {
-            home: dirs::home_dir().unwrap_or_default(),
             cache: dirs::cache_dir(),
             local_data: dirs::data_local_dir(),
             data: dirs::data_dir(),
             config: dirs::config_dir(),
-            downloads: dirs::download_dir(),
+            downloads,
+            home,
         }
     }
 
